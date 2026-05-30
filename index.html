@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Анонимные вопросы к созвону</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  /* ========================================
+     ИНСТРУКЦИЯ ПО НАСТРОЙКЕ:
+     
+     1. Создайте Google Таблицу
+     2. Откройте: Расширения → Apps Script
+     3. Вставьте код из файла ИНСТРУКЦИЯ.md
+     4. Нажмите "Развернуть" → "Новое развертывание"
+     5. Тип: "Веб-приложение", Доступ: "Все"
+     6. Скопируйте URL и вставьте ниже:
+     ======================================== */
+
+  :root {
+    --bg: #0d0f12;
+    --card: #1a1d24;
+    --border: #2a2d35;
+    --accent: #c8ff2e;
+    --accent-dim: #c8ff2e12;
+    --text: #e8e8e8;
+    --text-dim: #888;
+    --text-faint: #555;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  ::selection { background: var(--accent-dim); }
+
+  body {
+    font-family: 'Outfit', sans-serif;
+    background: linear-gradient(175deg, var(--bg) 0%, #13161c 50%, var(--bg) 100%);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    padding: 24px 16px;
+  }
+
+  .container {
+    width: 100%;
+    max-width: 520px;
+  }
+
+  /* Header */
+  .header {
+    text-align: center;
+    margin-bottom: 28px;
+  }
+  .logo {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    margin-bottom: 6px;
+  }
+  .logo-icon {
+    font-size: 28px;
+    color: var(--accent);
+    font-weight: 700;
+  }
+  .logo-text {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: #fff;
+  }
+  .subtitle {
+    font-size: 14px;
+    color: var(--text-dim);
+    font-weight: 300;
+  }
+
+  /* Card */
+  .card {
+    background: var(--card);
+    border-radius: 14px;
+    padding: 24px;
+    border: 1px solid var(--border);
+    animation: fadeIn .3s ease;
+  }
+
+  /* Label */
+  .label {
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #666;
+    margin-bottom: 10px;
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  /* Categories */
+  .cat-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 6px;
+    margin-bottom: 24px;
+  }
+  .cat-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 10px 4px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: transparent;
+    color: #999;
+    cursor: pointer;
+    transition: all .15s;
+    font-family: 'Outfit', sans-serif;
+    font-size: 18px;
+  }
+  .cat-btn:hover {
+    border-color: #444;
+    background: #ffffff06;
+  }
+  .cat-btn.active {
+    border-color: var(--accent);
+    background: var(--accent-dim);
+    color: var(--accent);
+  }
+  .cat-btn span.cat-label {
+    font-size: 11px;
+    font-weight: 500;
+  }
+
+  /* Textarea */
+  textarea {
+    width: 100%;
+    background: #13161c;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    color: var(--text);
+    font-size: 15px;
+    font-family: 'Outfit', sans-serif;
+    resize: vertical;
+    line-height: 1.6;
+    margin-bottom: 12px;
+    transition: border-color .2s;
+    min-height: 120px;
+  }
+  textarea:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+  textarea::placeholder {
+    color: #444;
+  }
+
+  /* Bottom row */
+  .bottom-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+  }
+  .char-count {
+    font-size: 12px;
+    color: var(--text-faint);
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  /* Submit button */
+  .submit-btn {
+    padding: 10px 22px;
+    background: var(--accent);
+    color: var(--bg);
+    border: none;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    font-family: 'Outfit', sans-serif;
+    cursor: pointer;
+    transition: all .15s;
+  }
+  .submit-btn:hover {
+    filter: brightness(1.1);
+    transform: translateY(-1px);
+  }
+  .submit-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    transform: none;
+    filter: none;
+  }
+
+  /* Privacy note */
+  .privacy {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text-faint);
+    border-top: 1px solid var(--border);
+    padding-top: 14px;
+  }
+
+  /* Success state */
+  .success {
+    text-align: center;
+    padding: 40px 0;
+  }
+  .success-icon {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    background: var(--accent-dim);
+    border: 2px solid var(--accent);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 auto 16px;
+    font-size: 28px;
+    color: var(--accent);
+    animation: pulse .6s ease;
+  }
+  .success h3 {
+    font-size: 18px;
+    font-weight: 600;
+    color: #fff;
+    margin-bottom: 6px;
+  }
+  .success p {
+    font-size: 13px;
+    color: var(--text-dim);
+    margin-bottom: 24px;
+  }
+  .again-btn {
+    padding: 10px 28px;
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    border-radius: 8px;
+    font-size: 14px;
+    font-family: 'Outfit', sans-serif;
+    cursor: pointer;
+    transition: all .15s;
+  }
+  .again-btn:hover {
+    border-color: #555;
+    color: #ccc;
+  }
+
+  /* Error */
+  .error-msg {
+    background: #ff4d4d15;
+    border: 1px solid #ff4d4d33;
+    border-radius: 8px;
+    padding: 12px 14px;
+    font-size: 13px;
+    color: #ff6b6b;
+    margin-bottom: 16px;
+    display: none;
+  }
+  .error-msg.show { display: block; }
+
+  /* Loading */
+  .loading {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    border: 2px solid var(--bg);
+    border-top-color: transparent;
+    border-radius: 50%;
+    animation: spin .6s linear infinite;
+    vertical-align: middle;
+    margin-right: 6px;
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes pulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.15); }
+  }
+  @keyframes spin {
+    to { transform: rotate(360deg); }
+  }
+
+  /* Config warning */
+  .config-warning {
+    background: #ff990020;
+    border: 1px solid #ff990044;
+    border-radius: 10px;
+    padding: 16px;
+    margin-bottom: 20px;
+    font-size: 13px;
+    color: #ffaa33;
+    line-height: 1.6;
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <div class="header">
+    <div class="logo">
+      <span class="logo-icon">◈</span>
+      <span class="logo-text">Анонимные вопросы</span>
+    </div>
+    <p class="subtitle">Задай вопрос — никто не узнает, что это ты</p>
+  </div>
+
+  <!-- Warning if not configured -->
+  <div class="config-warning" id="configWarning" style="display:none;">
+    ⚠️ Форма не настроена. Укажите SCRIPT_URL в коде страницы.
+  </div>
+
+  <!-- Form view -->
+  <div class="card" id="formView">
+    <div class="label">Категория</div>
+    <div class="cat-grid" id="catGrid"></div>
+
+    <div class="label">Ваш вопрос</div>
+    <textarea id="questionInput" placeholder="Напишите свой вопрос здесь... Всё полностью анонимно."></textarea>
+
+    <div class="error-msg" id="errorMsg"></div>
+
+    <div class="bottom-row">
+      <span class="char-count" id="charCount"></span>
+      <button class="submit-btn" id="submitBtn" disabled>Отправить анонимно →</button>
+    </div>
+
+    <div class="privacy">
+      <span>🔒</span>
+      <span>Полная анонимность. Имена и данные не сохраняются.</span>
+    </div>
+  </div>
+
+  <!-- Success view -->
+  <div class="card" id="successView" style="display:none;">
+    <div class="success">
+      <div class="success-icon">✓</div>
+      <h3>Вопрос отправлен анонимно!</h3>
+      <p>Он появится на ближайшем созвоне</p>
+      <button class="again-btn" id="againBtn">Задать ещё вопрос</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // ============================================================
+  //  ВСТАВЬТЕ СЮДА URL ВАШЕГО GOOGLE APPS SCRIPT:
+  // ============================================================
+  const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbw-j6FPgE4RDfgf-p9WZsAVs4NmVGdwkiSeuS3yHpOdEuEoyzlwmQcWWwSet_mk7UIa/exec';
+  // ============================================================
+
+  const categories = [
+    { id: 'general',    label: 'Общий вопрос',      icon: '💬' },
+    { id: 'strategy',   label: 'Стратегия',         icon: '📊' },
+    { id: 'risk',       label: 'Риск-менеджмент',   icon: '🛡️' },
+    { id: 'psychology', label: 'Психология',        icon: '🧠' },
+    { id: 'tools',      label: 'Инструменты',       icon: '⚙️' },
+    { id: 'feedback',   label: 'Обратная связь',    icon: '📝' },
+  ];
+
+  let selectedCategory = 'general';
+
+  // Check config
+  if (!SCRIPT_URL) {
+    document.getElementById('configWarning').style.display = 'block';
+  }
+
+  // Render categories
+  const catGrid = document.getElementById('catGrid');
+  categories.forEach(cat => {
+    const btn = document.createElement('button');
+    btn.className = 'cat-btn' + (cat.id === selectedCategory ? ' active' : '');
+    btn.innerHTML = `<span>${cat.icon}</span><span class="cat-label">${cat.label}</span>`;
+    btn.addEventListener('click', () => {
+      selectedCategory = cat.id;
+      document.querySelectorAll('.cat-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    });
+    catGrid.appendChild(btn);
+  });
+
+  // Textarea
+  const textarea = document.getElementById('questionInput');
+  const charCount = document.getElementById('charCount');
+  const submitBtn = document.getElementById('submitBtn');
+
+  textarea.addEventListener('input', () => {
+    const len = textarea.value.trim().length;
+    charCount.textContent = len > 0 ? len + ' символов' : '';
+    submitBtn.disabled = len === 0;
+  });
+
+  // Submit
+  submitBtn.addEventListener('click', async () => {
+    const text = textarea.value.trim();
+    if (!text) return;
+
+    if (!SCRIPT_URL) {
+      showError('Форма не настроена. Укажите SCRIPT_URL в коде.');
+      return;
+    }
+
+    submitBtn.disabled = true;
+    submitBtn.innerHTML = '<span class="loading"></span>Отправка...';
+
+    const payload = {
+      category: selectedCategory,
+      text: text,
+      ts: new Date().toISOString(),
+    };
+
+    try {
+      await fetch(SCRIPT_URL, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'text/plain' },
+        body: JSON.stringify(payload),
+      });
+
+      // Show success
+      document.getElementById('formView').style.display = 'none';
+      document.getElementById('successView').style.display = 'block';
+    } catch (err) {
+      showError('Не удалось отправить. Проверьте интернет и попробуйте снова.');
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Отправить анонимно →';
+    }
+  });
+
+  // Again button
+  document.getElementById('againBtn').addEventListener('click', () => {
+    textarea.value = '';
+    charCount.textContent = '';
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Отправить анонимно →';
+    document.getElementById('formView').style.display = 'block';
+    document.getElementById('successView').style.display = 'none';
+    document.getElementById('errorMsg').classList.remove('show');
+  });
+
+  function showError(msg) {
+    const el = document.getElementById('errorMsg');
+    el.textContent = msg;
+    el.classList.add('show');
+    setTimeout(() => el.classList.remove('show'), 5000);
+  }
+</script>
+
+</body>
+</html>
